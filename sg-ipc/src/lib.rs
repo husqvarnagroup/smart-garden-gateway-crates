@@ -76,11 +76,19 @@ enum SocketReadError {
     ReadError,
 }
 
+/// Read the next message from the socket.
+///
+/// The same `reader` has to be used for the whole lifetime of a connection. It
+/// may already have buffered (parts of) the following messages, which would be
+/// lost if it was dropped.
+///
+/// Not cancel safe: If the returned future is dropped, the part of the current
+/// message that was already read is lost. This does not matter to
+/// `PubServiceBuilder`, which ignores all messages from its clients.
 async fn read_from_socket(
-    reader: &mut OwnedReadHalf,
+    reader: &mut BufReader<OwnedReadHalf>,
     url: &str,
 ) -> Result<String, SocketReadError> {
-    let mut reader = BufReader::with_capacity(MESSAGE_BUFFER_INITIAL_CAPACITY_SIZE, reader);
     let mut buf = Vec::with_capacity(MESSAGE_BUFFER_INITIAL_CAPACITY_SIZE);
     let res = reader.read_until(b'\n', &mut buf).await;
     let msg = match res {
@@ -176,7 +184,8 @@ impl RepService {
             let callback = callback.clone();
             log::debug!("Accepted connection on {url}");
             tokioutil::spawn_named("rep-accept-task", async move {
-                let (mut reader, mut writer) = stream.into_split();
+                let (reader, mut writer) = stream.into_split();
+                let mut reader = BufReader::new(reader);
                 loop {
                     let res = read_from_socket(&mut reader, &url).await;
                     let resp = match res {
@@ -259,7 +268,8 @@ impl PubServiceBuilder {
             tokioutil::spawn_named(
                 "pub-service-accept",
                 async move {
-                    let (mut reader, mut writer) = stream.into_split();
+                    let (reader, mut writer) = stream.into_split();
+                    let mut reader = BufReader::new(reader);
                     let mut rx = tx.subscribe();
                     loop {
                         tokio::select! {
@@ -332,7 +342,7 @@ impl PubService {
 
 pub struct ReqService {
     url: String,
-    reader: OwnedReadHalf,
+    reader: BufReader<OwnedReadHalf>,
     writer: OwnedWriteHalf,
 }
 
@@ -343,7 +353,7 @@ impl ReqService {
         let (reader, writer) = stream.into_split();
         Ok(Self {
             url: url.to_owned(),
-            reader,
+            reader: BufReader::new(reader),
             writer,
         })
     }
@@ -358,7 +368,7 @@ impl ReqService {
         let (reader, writer) = stream.into_split();
 
         // Replace old halves
-        self.reader = reader;
+        self.reader = BufReader::new(reader);
         self.writer = writer;
 
         log::info!("Successfully reconnected to {}", self.url);
@@ -413,7 +423,8 @@ impl SubService {
         loop {
             let stream = connect_domain_socket(&self.url).await;
 
-            let (mut reader, _writer) = stream.into_split();
+            let (reader, _writer) = stream.into_split();
+            let mut reader = BufReader::new(reader);
 
             let ret = self.handle_messages(callback.clone(), &mut reader).await;
             match ret {
@@ -429,7 +440,7 @@ impl SubService {
     async fn handle_messages<Fut>(
         &mut self,
         callback: impl Fn(String) -> Fut + Clone + Send + Sync,
-        reader: &mut OwnedReadHalf,
+        reader: &mut BufReader<OwnedReadHalf>,
     ) -> Result<(), SocketReadError>
     where
         Fut: Future<Output = ()> + Send + 'static,
@@ -461,5 +472,117 @@ mod tests {
         let msg = "Hello\nWorld!";
         let framed_msg = make_frame(msg);
         assert_eq!(framed_msg, "Hello\\nWorld!\n");
+    }
+
+    #[tokio::test]
+    async fn test_read_messages_received_at_once() {
+        let (client, server) = UnixStream::pair().unwrap();
+        let (reader, _client_writer) = client.into_split();
+        let mut reader = BufReader::new(reader);
+        let (_server_reader, mut writer) = server.into_split();
+
+        // Dropping the writer leads to an EOF after the last message
+        writer.write_all(b"one\ntwo\nthree\n").await.unwrap();
+        drop(writer);
+
+        for expected in ["one\n", "two\n", "three\n"] {
+            let msg = read_from_socket(&mut reader, "test").await.unwrap();
+            assert_eq!(msg, expected);
+        }
+        assert!(matches!(
+            read_from_socket(&mut reader, "test").await,
+            Err(SocketReadError::PeerDisconnected)
+        ));
+    }
+
+    #[tokio::test]
+    async fn test_read_message_longer_than_buffer() {
+        let (client, server) = UnixStream::pair().unwrap();
+        let (reader, _client_writer) = client.into_split();
+        let mut reader = BufReader::new(reader);
+        let (_server_reader, mut writer) = server.into_split();
+
+        // Longer than the default capacity of the BufReader (8 KiB)
+        let long = "x".repeat(20_000);
+        send_to_socket(&long, &mut writer, "test").await.unwrap();
+        send_to_socket("short", &mut writer, "test").await.unwrap();
+        // Leads to an EOF instead of waiting forever if a message gets lost
+        drop(writer);
+
+        let msg = read_from_socket(&mut reader, "test").await.unwrap();
+        assert_eq!(msg, format!("{long}\n"));
+        let msg = read_from_socket(&mut reader, "test").await.unwrap();
+        assert_eq!(msg, "short\n");
+    }
+
+    #[tokio::test]
+    async fn test_rep_service_answers_requests_received_at_once() {
+        use tokio::io::AsyncReadExt;
+
+        let socket_path =
+            std::env::temp_dir().join(format!("sg-ipc-test-rep-{}.ipc", std::process::id()));
+        let url = socket_path.to_str().unwrap();
+
+        RepService::new(url)
+            .start(|msg| async move { Ok(msg.trim().to_uppercase()) })
+            .unwrap();
+
+        let (mut reader, mut writer) = UnixStream::connect(url).await.unwrap().into_split();
+        writer.write_all(b"one\ntwo\n").await.unwrap();
+        // The service closes the connection after the last reply
+        drop(writer);
+
+        let mut replies = String::new();
+        reader.read_to_string(&mut replies).await.unwrap();
+        assert_eq!(replies, "ONE\nTWO\n");
+
+        std::fs::remove_file(socket_path).unwrap();
+    }
+
+    #[tokio::test]
+    async fn test_subscriber_receives_message_burst() {
+        // Must not exceed the capacity of the broadcast channel
+        const MESSAGE_COUNT: usize = 10;
+
+        let socket_path =
+            std::env::temp_dir().join(format!("sg-ipc-test-burst-{}.ipc", std::process::id()));
+        let url = socket_path.to_str().unwrap();
+
+        let (pub_service_builder, pub_service) = PubServiceBuilder::new();
+        pub_service_builder.start(url).unwrap();
+
+        let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+        let mut sub_service = SubService::new(url);
+        tokio::spawn(async move {
+            sub_service
+                .start(move |msg| {
+                    let tx = tx.clone();
+                    async move { tx.send(msg).unwrap() }
+                })
+                .await
+        });
+
+        // Wait for the subscriber to be connected
+        tokio::time::timeout(tokio::time::Duration::from_secs(5), async {
+            while pub_service.tx.receiver_count() == 0 {
+                tokio::time::sleep(tokio::time::Duration::from_millis(1)).await;
+            }
+        })
+        .await
+        .expect("subscriber did not connect");
+
+        for i in 0..MESSAGE_COUNT {
+            pub_service.publish(&format!("message {i}")).unwrap();
+        }
+
+        for i in 0..MESSAGE_COUNT {
+            let msg = tokio::time::timeout(tokio::time::Duration::from_secs(5), rx.recv())
+                .await
+                .expect("message got lost")
+                .unwrap();
+            assert_eq!(msg, format!("message {i}\n"));
+        }
+
+        std::fs::remove_file(socket_path).unwrap();
     }
 }
