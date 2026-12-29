@@ -13,16 +13,16 @@ license = "MIT"
 proc-macro = true
 
 [dependencies]
-convert_case = "0.7.1"
+convert_case = "0.12.0"
 proc-macro-error2 = "2.0.1"
-proc-macro2 = "1.0"
-quote = "1.0"
-syn = { version = "1.0", features = ["derive", "extra-traits", "full"] }
+proc-macro2 = "1.0.113"
+quote = "1.0.47"
+syn = { version = "1.0.109", features = ["derive", "extra-traits", "full"] }
 
 [dev-dependencies]
-anyhow = "1.0"
-futures-util = { version = "0.3", features = [] }
+anyhow = "1.0.105"
+futures-util = { version = "0.3.34", features = [] }
 rpc-mpsc = { path = "../rpc-mpsc" }
-tokio = { version = "=1.43.0", features = ["sync"] }
+tokio = { version = "1.55.1", features = ["sync"] }
 tokio-task-rpc-util = { path = "../tokio-task-rpc-util" }
-tracing = "0.1"
+tracing = "0.1.45"

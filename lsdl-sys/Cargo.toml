@@ -11,4 +11,4 @@ rust-version = "1.94.1"
 license = "MIT"
 
 [build-dependencies]
-cmake = "0.1"
+cmake = "0.1.58"

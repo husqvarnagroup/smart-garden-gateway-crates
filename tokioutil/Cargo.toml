@@ -13,7 +13,7 @@ license = "MIT"
 tokio_tracing = ["tokio/tracing"]
 
 [dependencies]
-tokio = "1.43.0"
+tokio = "1.55.1"
 
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(tokio_unstable)'] }
