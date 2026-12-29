@@ -29,8 +29,8 @@ jobs:
 
       - name: Build with Rust version on GARDENA smart Gateway
         run: |
-          rustup toolchain install 1.75.0
-          rustup run 1.75.0 cargo build
+          rustup toolchain install 1.94.1
+          rustup run 1.94.1 cargo build
 
       - name: Build with default Rust version
         run: |

@@ -66,7 +66,7 @@ async fn handle_message(message: &Message<ObjectsPayload>, tx: Sender) {
         } if source == lwm2mserver::SERVICE_NAME && path.is_relative() => {
             let mut device_path = std::path::PathBuf::from(device);
             device_path.push(path);
-            log::info!("Value update: {device_path:?} {payload:?}");
+            log::info!("Value update: {} {payload:?}", device_path.display());
         }
         _ => {
             log::warn!("Unhandled message: {message:?}");
@@ -118,7 +118,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
     .await?;
 
     let device_infos = get_device_infos(&mut consumer).await?;
-    log::info!("Device Infos: {:?}", device_infos);
+    log::info!("Device Infos: {device_infos:?}");
 
     while let Some((includable_device_id, identifier)) = rx.recv().await {
         if DEVICE_IDS_TO_INCLUDE.contains(&identifier.as_str()) {

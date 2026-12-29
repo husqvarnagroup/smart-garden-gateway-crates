@@ -85,22 +85,13 @@ impl BnwConsumer {
             ));
         }
         if !operation.is_none() {
-            log::warn!(
-                "Operation field in response expected to be None, but was {:?}",
-                operation
-            );
+            log::warn!("Operation field in response expected to be None, but was {operation:?}");
         }
         if entity.is_some() {
-            log::warn!(
-                "Entity field in response expected to be None, but was {:?}",
-                operation
-            );
+            log::warn!("Entity field in response expected to be None, but was {operation:?}");
         }
         if metadata.is_some() {
-            log::warn!(
-                "Metadata field in response expected to be None, but was {:?}",
-                operation
-            );
+            log::warn!("Metadata field in response expected to be None, but was {operation:?}");
         }
         Ok(payload)
     }
@@ -113,10 +104,7 @@ impl BnwConsumer {
             ))
             .await?;
         if !response_payload.is_none() {
-            log::warn!(
-                "Response payload expected to be None, but was {:?}",
-                response_payload
-            );
+            log::warn!("Response payload expected to be None, but was {response_payload:?}");
         }
         Ok(())
     }

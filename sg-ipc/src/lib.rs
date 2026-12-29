@@ -266,7 +266,7 @@ impl PubServiceBuilder {
                             msg = Self::read_from_channel(&mut rx) => {
                                 if let Some(msg) = msg {
                                     if let Err(e) = send_to_socket(&msg, &mut writer, &url).await {
-                                        log::error!("pub/sub: failed to write to stream: {}", e);
+                                        log::error!("pub/sub: failed to write to stream: {e}");
                                         tokio::time::sleep(SEND_RETRY_SLEEP_DURATION).await;
 
                                     }
@@ -303,7 +303,7 @@ impl PubServiceBuilder {
                     None
                 }
                 Err(e) => {
-                    log::error!("Failed to receive message from publisher channel: {}", e);
+                    log::error!("Failed to receive message from publisher channel: {e}");
                     None
                 }
             }
@@ -322,7 +322,7 @@ impl PubService {
         match self.tx.send(msg.to_string()) {
             Ok(_) => Ok(()),
             Err(e) if e.to_string().contains("closed") => {
-                log::warn!("No active channel subscribers; message dropped: {}", e);
+                log::warn!("No active channel subscribers; message dropped: {e}");
                 Ok(()) // ignore if that's acceptable
             }
             Err(e) => Err(e),
@@ -368,20 +368,17 @@ impl ReqService {
     pub async fn send(&mut self, message: String) -> Result<String, Error> {
         // First attempt to send
         if let Err(e) = send_to_socket(&message, &mut self.writer, &self.url).await {
-            log::error!(
-                "req/res: failed to write to stream: {}. Trying to reconnect...",
-                e
-            );
+            log::error!("req/res: failed to write to stream: {e}. Trying to reconnect...");
 
             // Try to reconnect once
             if let Err(e) = self.reconnect().await {
-                log::error!("req/res: reconnect failed: {}", e);
+                log::error!("req/res: reconnect failed: {e}");
                 return Err(e);
             }
 
             // Retry sending after reconnect
             if let Err(e) = send_to_socket(&message, &mut self.writer, &self.url).await {
-                log::error!("req/res: failed again after reconnect: {}", e);
+                log::error!("req/res: failed again after reconnect: {e}");
                 return Err(Error::from(e));
             }
         }

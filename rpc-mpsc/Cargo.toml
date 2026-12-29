@@ -6,11 +6,12 @@
 name = "rpc-mpsc"
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.94.1"
 license = "MIT"
 
 [dependencies]
-futures-util = "0.3"
-thiserror = "2.0"
+futures-util = "0.3.34"
+thiserror = "2.0.27"
 
 [dev-dependencies]
-tokio = { version = "1.43.0", features = ["macros", "rt", "time"] }
+tokio = { version = "1.55.1", features = ["macros", "rt", "time"] }

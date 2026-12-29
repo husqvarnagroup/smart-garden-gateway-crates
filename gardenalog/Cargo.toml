@@ -6,9 +6,10 @@
 name = "gardenalog"
 version = "0.1.1"
 edition = "2021"
+rust-version = "1.94.1"
 license = "MIT"
 
 [dependencies]
-libc = { version = "0.2", default-features = false }
-tracing = { version = "0.1", default-features = false }
-tracing-subscriber = { version = "0.3", default-features = false, features = ["env-filter", "fmt"] }
+libc = { version = "0.2.192", default-features = false }
+tracing = { version = "0.1.45", default-features = false }
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["env-filter", "fmt"] }

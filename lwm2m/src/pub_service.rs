@@ -5,7 +5,7 @@
 use crate::{Entity, EntityKind, Error, Event, Metadata, Method};
 use anyhow::anyhow;
 use anyhow::Context as _;
-use rand::Rng as _;
+use rand::RngExt as _;
 
 struct PubServiceInner {
     sequence: u64,
@@ -57,7 +57,7 @@ impl PubServiceInner {
             }
             // a gap of more than one, randomly chose our id
             _ => {
-                let new_id: u16 = rng.gen_range(start..=end);
+                let new_id: u16 = rng.random_range(start..=end);
                 self.includable_map.insert(new_id, address);
                 new_id
             }
@@ -101,9 +101,9 @@ impl PubServiceInner {
         // `odds` used IDs in a row when the odds are high.
         // When the odds are low we don't try all that often and will fall back
         // to the iterative method of finding the lowest free ID.
-        let mut rng = rand::thread_rng();
+        let mut rng = rand::rng();
         for _ in 0..odds {
-            let id: u16 = rng.gen();
+            let id: u16 = rng.random();
 
             if let std::collections::btree_map::Entry::Vacant(e) = self.includable_map.entry(id) {
                 e.insert(address);
@@ -204,7 +204,7 @@ impl PubService {
             payload: Some(std::borrow::Cow::Borrowed(payload)),
             metadata: Some(Metadata { source, sequence }),
         }]))?;
-        log::trace!("Publish includable device: {}", msg);
+        log::trace!("Publish includable device: {msg}");
 
         self.ipc_pub_service.publish(&msg)?;
         Ok(())
@@ -239,7 +239,7 @@ impl PubService {
         }]))
         .context("can't create json string for deletion event")?;
 
-        log::trace!("Publish device-deletion: {}", msg);
+        log::trace!("Publish device-deletion: {msg}");
         self.ipc_pub_service
             .publish(&msg)
             .context("can't publish deletion event to IPC")?;
@@ -267,9 +267,9 @@ impl PubService {
         }]))
         .context("can't create json string for endpoint event")?;
 
-        log::trace!("Publish update: {}", msg);
+        log::trace!("Publish update: {msg}");
         if let Err(e) = self.ipc_pub_service.publish(&msg) {
-            log::error!("can't publish update event to IPC: {}", e);
+            log::error!("can't publish update event to IPC: {e}");
         }
 
         Ok(())
