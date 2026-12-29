@@ -204,7 +204,7 @@ impl PubService {
             payload: Some(std::borrow::Cow::Borrowed(payload)),
             metadata: Some(Metadata { source, sequence }),
         }]))?;
-        log::trace!("Publish includable device: {}", msg);
+        log::trace!("Publish includable device: {msg}");
 
         self.ipc_pub_service.publish(&msg)?;
         Ok(())
@@ -239,7 +239,7 @@ impl PubService {
         }]))
         .context("can't create json string for deletion event")?;
 
-        log::trace!("Publish device-deletion: {}", msg);
+        log::trace!("Publish device-deletion: {msg}");
         self.ipc_pub_service
             .publish(&msg)
             .context("can't publish deletion event to IPC")?;
@@ -267,9 +267,9 @@ impl PubService {
         }]))
         .context("can't create json string for endpoint event")?;
 
-        log::trace!("Publish update: {}", msg);
+        log::trace!("Publish update: {msg}");
         if let Err(e) = self.ipc_pub_service.publish(&msg) {
-            log::error!("can't publish update event to IPC: {}", e);
+            log::error!("can't publish update event to IPC: {e}");
         }
 
         Ok(())
